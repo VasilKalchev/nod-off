@@ -1,0 +1,7 @@
+# Build output
+/build/
+*.apk
+*.idsig
+
+# Local design-tool state
+/.impeccable/
