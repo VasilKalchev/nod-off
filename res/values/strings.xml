@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nod Off</string>
+    <string name="service_desc">Watches for remote button presses and shows a countdown before the TV turns itself off.</string>
+</resources>
