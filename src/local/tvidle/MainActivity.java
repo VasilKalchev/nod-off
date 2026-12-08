@@ -18,6 +18,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -51,10 +52,21 @@ public class MainActivity extends Activity {
      */
     private static final String PREVIEW = "setup_preview";
     private String preview;
-    private Row offRow, warnRow, backRow, soundRow;
+    private Row offRow, warnRow, backRow, soundRow, fadeRow, finalRow, tickRow, themeRow, posRow, sizeRow, opacityRow;
+    /** Stand-in picture behind the popup preview, so its transparency and the dimming show. */
+    private Scene scene;
+    private LinearLayout info;
+    private ScrollView scroll;
+    private boolean previewing, paused = true;
+    private View popupHeading, endingHeading;
+    /** Settings most people never need, behind the "More settings" button. */
+    private LinearLayout more;
+    private TextView moreToggle;
     private long resumedAt;
     private String setupState = "";
     private boolean restartTried;
+    /** Where focus starts: the first row, or the theme row after a theme change rebuilt the screen. */
+    private View startFocus;
 
     /** A focusable "title / subtitle    ◀ value ▶" row; left/right steps through values. */
     private class Row {
@@ -74,24 +86,24 @@ public class MainActivity extends Activity {
             this.set = set;
             view = new LinearLayout(MainActivity.this);
             view.setGravity(Gravity.CENTER_VERTICAL);
-            view.setPadding(dp(28), dp(10), dp(20), dp(10));
+            view.setPadding(dp(24), dp(6), dp(16), dp(6));
             view.setFocusable(true);
             view.setBackground(states(Color.WHITE, Ui.CARD));
 
             LinearLayout texts = new LinearLayout(MainActivity.this);
             texts.setOrientation(LinearLayout.VERTICAL);
-            title = text(name, 20, Color.WHITE, true);
-            sub = text("", 14, Ui.DIM, false);
+            title = text(name, 17, Color.WHITE, true);
+            sub = text("", 13, Ui.DIM, false);
             texts.addView(title);
             texts.addView(sub);
             view.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
 
-            prev = text("◀", 18, Color.WHITE, false);
-            value = text("", 22, Color.WHITE, true);
+            prev = text("◀", 15, Color.WHITE, false);
+            value = text("", 19, Color.WHITE, true);
             value.setGravity(Gravity.CENTER);
-            next = text("▶", 18, Color.WHITE, false);
+            next = text("▶", 15, Color.WHITE, false);
             view.addView(prev);
-            view.addView(value, new LinearLayout.LayoutParams(dp(150), -2));
+            view.addView(value, new LinearLayout.LayoutParams(dp(120), -2));
             view.addView(next);
             // TalkBack reads the row's description instead of the glyphs.
             for (View v : new View[]{texts, title, sub, prev, value, next}) {
@@ -105,8 +117,8 @@ public class MainActivity extends Activity {
                 return false;
             });
             view.setOnFocusChangeListener((v, focused) -> colors());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(600), -2);
-            lp.setMargins(0, dp(6), 0, dp(6));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(540), -2);
+            lp.setMargins(0, dp(3), 0, dp(3));
             view.setLayoutParams(lp);
         }
 
@@ -162,17 +174,23 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Ui.use(this);
         preview = getIntent().getStringExtra(PREVIEW);
 
         // The two columns, centred vertically as one block.
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
+        scene = new Scene(this);
+        scene.setVisibility(View.GONE);
+        root.addView(scene, new FrameLayout.LayoutParams(-1, -1));
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((was, now) -> updatePreview());
         LinearLayout cols = new LinearLayout(this);
-        cols.setPadding(dp(56), dp(32), dp(56), dp(32));
+        cols.setGravity(Gravity.CENTER_VERTICAL);
+        cols.setPadding(dp(56), dp(24), dp(48), dp(24));
         root.addView(cols, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
 
         // Left: title, then live state (or the setup checklist).
-        LinearLayout info = new LinearLayout(this);
+        info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.addView(text(getString(R.string.app_name), 34, Color.WHITE, true));
 
@@ -190,6 +208,7 @@ public class MainActivity extends Activity {
         about.setPadding(0, dp(28), dp(24), 0);
         live.addView(about);
         info.addView(live);
+
 
         setup = new LinearLayout(this);
         setup.setOrientation(LinearLayout.VERTICAL);
@@ -228,27 +247,61 @@ public class MainActivity extends Activity {
             if (s != null) s.preview((int) v);
         });
         soundRow.labels = Config.SOUND_LABELS;
-        for (Row r : new Row[]{offRow, warnRow, soundRow, backRow}) settings.addView(r.view);
+        fadeRow = new Row("Screen dims", new long[]{0, 1}, () -> Config.dims(this) ? 1 : 0,
+                v -> Config.setDims(this, v == 1));
+        fadeRow.labels = new String[]{"Off", "On"};
+        finalRow = new Row("Final seconds", Config.FINALS,
+                () -> Config.finalMs(this), v -> Config.setFinal(this, v));
+        finalRow.labels = lastLabels(Config.FINALS);
+        tickRow = new Row("Ticking", new long[]{0, 1}, () -> Config.ticking(this) ? 1 : 0,
+                v -> Config.setTicking(this, v == 1));
+        tickRow.labels = new String[]{"Off", "On"};
+        themeRow = new Row("Theme", indices(Config.THEMES.length),
+                () -> Config.theme(this), v -> {
+                    Config.setTheme(this, (int) v);
+                    recreate(); // every colour is set while building, so build again
+                });
+        themeRow.labels = Config.THEMES;
+        posRow = new Row("Position", indices(Config.POSITIONS.length),
+                () -> Config.position(this), v -> Config.setPosition(this, (int) v));
+        posRow.labels = Config.POSITIONS;
+        sizeRow = new Row("Size", indices(Config.SIZES.length),
+                () -> Config.size(this), v -> Config.setSize(this, (int) v));
+        sizeRow.labels = Config.SIZES;
+        opacityRow = new Row("Background", Config.OPACITIES,
+                () -> Config.opacity(this), v -> Config.setOpacity(this, (int) v));
+        opacityRow.labels = new String[Config.OPACITIES.length];
+        for (int i = 0; i < opacityRow.labels.length; i++) opacityRow.labels[i] = Config.OPACITIES[i] + "%";
 
-        LinearLayout test = new LinearLayout(this);
-        test.setOrientation(LinearLayout.VERTICAL);
-        test.setGravity(Gravity.CENTER);
-        test.setFocusable(true);
-        test.setClickable(true);
-        test.setPadding(dp(28), dp(12), dp(28), dp(12));
-        test.setBackground(states(Color.WHITE, Ui.ACTION));
-        TextView testTitle = text("Test countdown", 20, Color.WHITE, true);
-        TextView testSub = text("15 seconds, as it looks for real. The TV stays on at the end",
-                14, Ui.DIM, false);
-        testTitle.setDuplicateParentStateEnabled(true);
-        testSub.setDuplicateParentStateEnabled(true);
-        testTitle.setTextColor(focusColors(Ui.BG, Color.WHITE));
-        testSub.setTextColor(focusColors(Ui.DIM_ON_LIGHT, Ui.DIM));
-        test.addView(testTitle);
-        test.addView(testSub);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(600), -2);
-        lp.setMargins(0, dp(22), 0, 0);
-        settings.addView(test, lp);
+        // What everyone needs first, then the test, then the rest folded away.
+        for (Row r : new Row[]{offRow, warnRow, soundRow}) settings.addView(r.view);
+        LinearLayout test = button("Test countdown", "15 seconds, as it looks for real. The TV stays on at the end");
+        settings.addView(test);
+        // A quiet disclosure line, not a card: it unfolds settings, it is not an action.
+        moreToggle = text("", 16, Ui.DIM, true);
+        moreToggle.setFocusable(true);
+        moreToggle.setClickable(true);
+        moreToggle.setPadding(dp(24), dp(8), dp(24), dp(8));
+        moreToggle.setBackground(states(Color.WHITE, Color.TRANSPARENT));
+        moreToggle.setTextColor(focusColors(Ui.BG, Ui.DIM));
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-2, -2);
+        mlp.topMargin = dp(10);
+        settings.addView(moreToggle, mlp);
+        moreToggle.setOnClickListener(v -> showMore(more.getVisibility() != View.VISIBLE));
+
+        more = new LinearLayout(this);
+        more.setOrientation(LinearLayout.VERTICAL);
+        more.setVisibility(View.GONE);
+        popupHeading = section(more, "Appearance");
+        for (Row r : new Row[]{themeRow, posRow, sizeRow, opacityRow}) more.addView(r.view);
+        endingHeading = section(more, "Ending");
+        for (Row r : new Row[]{finalRow, tickRow, fadeRow}) more.addView(r.view);
+        section(more, "Safety net");
+        more.addView(backRow.view);
+        settings.addView(more);
+        boolean rebuilt = state != null && state.getBoolean(THEMED);
+        showMore(rebuilt);
+        startFocus = rebuilt ? themeRow.view : offRow.view;
         test.setOnClickListener(v -> {
             IdleService s = IdleService.instance;
             if (s != null) {
@@ -261,7 +314,13 @@ public class MainActivity extends Activity {
             }
         });
 
-        cols.addView(settings, new LinearLayout.LayoutParams(-2, -2));
+        scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setVerticalFadingEdgeEnabled(true); // a hint that more rows are above or below
+        scroll.setFadingEdgeLength(dp(40));
+        scroll.setClipToPadding(false);
+        scroll.addView(settings);
+        cols.addView(scroll, new LinearLayout.LayoutParams(-2, -2));
         setContentView(root);
     }
 
@@ -270,13 +329,26 @@ public class MainActivity extends Activity {
         super.onResume();
         resumedAt = SystemClock.elapsedRealtime();
         restartTried = false;
+        paused = false;
         refresh();
-        offRow.view.requestFocus();
+        startFocus.requestFocus();
         handler.post(liveUpdate);
+    }
+
+    private static final String THEMED = "themed";
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean(THEMED, getCurrentFocus() == themeRow.view);
     }
 
     @Override
     protected void onPause() {
+        IdleService s = IdleService.instance;
+        if (s != null) s.hidePreview();
+        paused = true;
+        updatePreview(); // hides the preview and brings the other rows back
         handler.removeCallbacks(liveUpdate);
         super.onPause();
     }
@@ -334,8 +406,21 @@ public class MainActivity extends Activity {
         offRow.refresh(off > 0 ? "Without a remote button press" : "Only TCL's own 4 hour limit applies");
         warnRow.refresh(off > 0 ? "Appears after " + Config.duration(Math.max(0, off - warn)) + " idle"
                 : "Shown before the TV turns off");
+        long last = Config.finalMs(this);
+        boolean tick = Config.ticking(this), dims = Config.dims(this);
         soundRow.refresh(Config.sound(this) == 0 ? "No sound, only the countdown on screen"
-                : "Plays when the countdown appears and at 10 s left");
+                : "Plays when the countdown appears and at " + Config.duration(last) + " left");
+        fadeRow.refresh(dims ? "Fades to black over the last " + Config.duration(last)
+                : "The picture stays until the TV turns off");
+        finalRow.refresh("Second sound, orange countdown"
+                + (tick && dims ? ", ticking, dimming" : tick ? " and ticking" : dims ? " and dimming" : ""));
+        tickRow.refresh(tick ? "A soft tick every second in the last " + Config.duration(last)
+                : "Silent seconds");
+        themeRow.refresh("Colours of this screen and the countdown");
+        posRow.refresh("Where the countdown appears");
+        sizeRow.refresh("Small is the least in the way");
+        opacityRow.refresh("Lower lets more of the picture show through");
+        if (previewing) updatePreview(); // shows the change
         backRow.refresh(off <= 0 ? "Only used when auto-off is on"
                 : back > 0 ? "TV still turns off after " + Config.duration(off + back) + " idle"
                 : "Then only TCL's own 4 hour limit applies");
@@ -385,7 +470,8 @@ public class MainActivity extends Activity {
         setup.setVisibility(ok ? View.GONE : View.VISIBLE);
         setup.removeAllViews();
         if (ok) {
-            offRow.view.requestFocus();
+            startFocus.requestFocus();
+            updatePreview(); // focus may already be there, so no focus change shows it
             return;
         }
 
@@ -430,6 +516,113 @@ public class MainActivity extends Activity {
         }
         line.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
         setup.addView(line);
+    }
+
+    /** Off / Last 10 s / Whole countdown labels for a timing row. */
+    private static String[] lastLabels(long[] values) {
+        String[] l = new String[values.length];
+        for (int i = 0; i < l.length; i++) {
+            l[i] = values[i] <= 0 ? "Off" : "Last " + label(values[i]);
+        }
+        return l;
+    }
+
+    private static long[] indices(int n) {
+        long[] a = new long[n];
+        for (int i = 0; i < n; i++) a[i] = i;
+        return a;
+    }
+
+    private View section(LinearLayout parent, String name) {
+        TextView t = text(name.toUpperCase(), 13, Ui.DIM, true);
+        t.setLetterSpacing(0.08f);
+        t.setPadding(dp(24), dp(14), 0, dp(3));
+        parent.addView(t);
+        return t;
+    }
+
+    /** Unfolds or folds the settings most people never need. */
+    private void showMore(boolean show) {
+        more.setVisibility(show ? View.VISIBLE : View.GONE);
+        moreToggle.setText(show ? "Fewer settings  ▴" : "More settings  ▾");
+        // Room below the last rows, so a popup row can scroll to the middle of the screen.
+        settings.setPadding(0, 0, 0, show ? dp(220) : 0);
+        moreToggle.setContentDescription(show ? "Fewer settings" : "More settings: final seconds, ticking, dimming, popup look");
+    }
+
+    /** A full-width action: title and a line saying what it does. */
+    private LinearLayout button(String title, String sub) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER);
+        b.setFocusable(true);
+        b.setClickable(true);
+        b.setPadding(dp(24), dp(9), dp(24), dp(9));
+        b.setBackground(states(Color.WHITE, Ui.ACTION));
+        TextView t = text(title, 18, Color.WHITE, true);
+        TextView s = text(sub, 13, Ui.DIM, false);
+        for (TextView v : new TextView[]{t, s}) {
+            v.setDuplicateParentStateEnabled(true);
+            v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        t.setTextColor(focusColors(Ui.BG, Color.WHITE));
+        s.setTextColor(focusColors(Ui.DIM_ON_LIGHT, Ui.DIM));
+        b.addView(t);
+        b.addView(s);
+        b.setContentDescription(title + ". " + sub);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(540), -2);
+        lp.setMargins(0, dp(16), 0, dp(2));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    /**
+     * While a popup or ending row has focus the service shows the real popup, as configured,
+     * over a stand-in picture (the ending rows play the final seconds out), and that group of
+     * rows moves clear of it.
+     */
+    private void updatePreview() {
+        View f = getCurrentFocus();
+        Row[] popupRows = {themeRow, posRow, sizeRow, opacityRow}, endingRows = {finalRow, tickRow, fadeRow};
+        boolean popup = false, ending = false;
+        for (Row r : popupRows) popup |= r.view == f;
+        for (Row r : endingRows) ending |= r.view == f;
+        IdleService s = IdleService.instance;
+        boolean show = (popup || ending) && s != null && setup.getVisibility() != View.VISIBLE && !paused;
+        View heading = ending ? endingHeading : popupHeading;
+        View last = ending ? fadeRow.view : opacityRow.view;
+        if (show) {
+            s.showPreview(ending, scene);
+            // The rows go to the half of the screen the popup is not on; posted, as right after
+            // a theme change rebuilt the screen nothing is laid out yet.
+            scroll.post(() -> {
+                int top = more.getTop() + heading.getTop(), bottom = more.getTop() + last.getBottom();
+                boolean low = Config.position(this) >= 3;
+                float centre = scroll.getHeight() * (low ? 0.38f : 0.62f);
+                scroll.smoothScrollTo(0, Math.max(0, Math.round((top + bottom) / 2f - centre)));
+            });
+        } else {
+            if (s != null && previewing) s.hidePreview();
+            scene.setDim(0);
+        }
+        previewing = show;
+        scene.setVisibility(show ? View.VISIBLE : View.GONE);
+        info.setVisibility(show ? View.INVISIBLE : View.VISIBLE);
+        // Only the focused group stays, so the popup is seen over the picture, not over
+        // settings. Transparent rather than invisible: invisible views cannot take focus, and
+        // moving focus onto a neighbouring row is how the preview ends.
+        float others = show ? 0f : 1f;
+        for (int i = 0; i < settings.getChildCount(); i++) {
+            View v = settings.getChildAt(i);
+            if (v != more) v.setAlpha(others);
+        }
+        Row[] group = ending ? endingRows : popupRows;
+        for (int i = 0; i < more.getChildCount(); i++) {
+            View v = more.getChildAt(i);
+            boolean kept = v == heading;
+            for (Row r : group) kept |= v == r.view;
+            v.setAlpha(kept ? 1f : others);
+        }
     }
 
     private static String label(long ms) {

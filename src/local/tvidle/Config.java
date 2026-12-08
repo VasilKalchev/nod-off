@@ -61,6 +61,46 @@ final class Config {
         prefs(c).edit().putInt("sound_set", set).commit();
     }
 
+    static final long[] FINALS = {5_000, 10_000, 15_000, 20_000, 30_000, MIN};
+    static final String[] POSITIONS = {"Top right", "Top left", "Top centre", "Bottom right", "Bottom left"};
+    static final String[] SIZES = {"Small", "Medium", "Large"};
+    /** Colour themes, see Ui.THEMES. */
+    static final String[] THEMES = {"Night", "Graphite", "Forest", "Plum", "Ember"};
+    /** Popup scale per size; Large is the v9-v13 popup. */
+    static final float[] SCALES = {0.7f, 0.85f, 1f};
+    static final long[] OPACITIES = {20, 30, 40, 50, 60, 70, 80, 90, 100};
+
+    /** Whether the screen fades to black over the final seconds. */
+    static boolean dims(Context c) { return prefs(c).getBoolean("dims", true); }
+    /** How long before the end the screen starts fading to black (0: no fade). */
+    static long fade(Context c) { return dims(c) ? finalMs(c) : 0; }
+    /**
+     * The final seconds: from this much time left the second sound plays, the popup turns
+     * orange and, if ticking is on, a tick plays every second.
+     */
+    static long finalMs(Context c) {
+        long v = prefs(c).getLong("final_ms", 10_000);
+        return v > 0 ? v : 10_000;
+    }
+    static boolean ticking(Context c) { return prefs(c).getBoolean("ticking", false); }
+    static int position(Context c) { return clamp(prefs(c).getInt("position", 0), POSITIONS.length); }
+    static int theme(Context c) { return clamp(prefs(c).getInt("theme", 0), THEMES.length); }
+    static int size(Context c) { return clamp(prefs(c).getInt("size", 0), SIZES.length); }
+    /** Popup background opacity, percent. */
+    static int opacity(Context c) { return prefs(c).getInt("opacity", 60); }
+
+    static void setDims(Context c, boolean on) { prefs(c).edit().putBoolean("dims", on).commit(); }
+    static void setFinal(Context c, long ms) { prefs(c).edit().putLong("final_ms", ms).commit(); }
+    static void setTicking(Context c, boolean on) { prefs(c).edit().putBoolean("ticking", on).commit(); }
+    static void setPosition(Context c, int i) { prefs(c).edit().putInt("position", i).commit(); }
+    static void setTheme(Context c, int i) { prefs(c).edit().putInt("theme", i).commit(); }
+    static void setSize(Context c, int i) { prefs(c).edit().putInt("size", i).commit(); }
+    static void setOpacity(Context c, int pct) { prefs(c).edit().putInt("opacity", pct).commit(); }
+
+    private static int clamp(int i, int n) {
+        return i >= 0 && i < n ? i : 0;
+    }
+
     static void setOffAfter(Context c, long ms) {
         save(c, ms, warning(c), backstop(c));
     }

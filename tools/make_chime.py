@@ -2,6 +2,7 @@
 
 For each sound set two files: <set>_start.wav when the countdown appears, rising, and
 <set>_end.wav with 10 seconds left, falling. The order of SETS is the order in the app.
+Also tick.wav, a soft wooden tick for the optional per-second ticking, quieter than the sets.
 
   python3 tools/make_chime.py res/raw
 """
@@ -72,3 +73,7 @@ for name, (voice, start, start_len, end, end_len, peak) in SETS.items():
     v_start, v_end = (sleepy(0.008), sleepy(0.03)) if name == "sleepy" else (voice, voice)
     write(os.path.join(out, name + "_start.wav"), render(v_start, start, start_len), peak)
     write(os.path.join(out, name + "_end.wav"), render(v_end, end, end_len), peak)
+
+# A short woodblock-like knock: inharmonic partials that die within a few tens of ms.
+TICK = partials([(1, 1, 1), (2.76, 0.45, 0.5), (5.4, 0.2, 0.25)], 0.012)
+write(os.path.join(out, "tick.wav"), render(TICK, [(1400, 0)], 0.09), 0.12)

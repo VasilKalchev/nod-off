@@ -2,22 +2,19 @@ package local.tvidle;
 
 import android.accessibilityservice.AccessibilityService;
 import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -26,9 +23,6 @@ import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 
 /**
  * Tracks the last remote button press, shows a countdown (Config.warning) before the configured
@@ -41,16 +35,13 @@ public class IdleService extends AccessibilityService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager wm;
     private View overlay;
-    private TextView countdown;
-    private ProgressBar bar;
+    private Popup popup;
     private ObjectAnimator drain;
     private View fading; // a dismissed countdown still fading out
     private boolean urgent;
     private boolean darkening;
     private ColorDrawable scrim;
-    private static final long URGENT_MS = 10_000;
-    /** The screen fades to black over the last seconds, so the TV dims rather than cuts out. */
-    private static final long FADE_MS = 10_000;
+    private long shownSecond; // the whole seconds left last shown, for the ticking
     /** The test countdown is short, and ends without turning the TV off. */
     private static final long TEST_MS = 15_000;
     /** How long the end of a test stays on screen before the picture comes back. */
@@ -66,8 +57,20 @@ public class IdleService extends AccessibilityService {
     private SoundPool sounds;
     private final int[] startSounds = new int[Config.START_SOUNDS.length];
     private final int[] endSounds = new int[Config.END_SOUNDS.length];
-    private TextView title, hint;
+    private int tickSound;
+    private View previewView; // the popup as configured, while the settings change it
+    private String previewKey; // what previewView shows, to leave it running when nothing changed
+    private Runnable previewDemo;
+    private ValueAnimator previewDim;
+    private static final long PREVIEW_LEAD_MS = 3_000, PREVIEW_REST_MS = 2_000;
     private final Runnable testDone = this::activity;
+    // The TV ignored the sleep request: give the picture back instead of a black screen forever.
+    private final Runnable sleepFailed = this::activity;
+    // After the screen goes off: the overlay stays a moment, as some panels go dark only after
+    // the broadcast and dropping the black overlay early flashes the picture.
+    private final Runnable offCleanup = () -> { if (!screenOn) hide(0); };
+    private static final long SLEEP_WAIT_MS = 5_000, OFF_CLEANUP_MS = 3_000;
+    private ObjectAnimator darkAnim;
 
     private final Runnable tick = this::tick;
 
@@ -95,6 +98,7 @@ public class IdleService extends AccessibilityService {
             startSounds[i] = sounds.load(this, Config.START_SOUNDS[i], 1);
             endSounds[i] = sounds.load(this, Config.END_SOUNDS[i], 1);
         }
+        tickSound = sounds.load(this, R.raw.tick, 1);
         instance = this;
         activity();
     }
@@ -104,6 +108,7 @@ public class IdleService extends AccessibilityService {
         instance = null;
         handler.removeCallbacksAndMessages(null);
         hide(0);
+        hidePreview();
         if (fading != null) removeNow(fading);
         unregisterReceiver(screen);
         if (sounds != null) sounds.release();
@@ -181,7 +186,10 @@ public class IdleService extends AccessibilityService {
     private void activity() {
         lastActivity = SystemClock.elapsedRealtime();
         testDeadline = 0;
-        hide(screenOn ? 200 : 0);
+        handler.removeCallbacks(sleepFailed);
+        handler.removeCallbacks(offCleanup);
+        if (screenOn) hide(200);
+        else handler.postDelayed(offCleanup, OFF_CLEANUP_MS);
         handler.removeCallbacks(tick);
         handler.removeCallbacks(testDone);
         long offAfter = Config.offAfter(this);
@@ -202,8 +210,9 @@ public class IdleService extends AccessibilityService {
             return;
         }
         if (left <= 0) {
-            hide(0);
+            blackOut(); // stays until the screen is off, see offCleanup
             performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); // goToSleep on Android 9+
+            handler.postDelayed(sleepFailed, SLEEP_WAIT_MS);
             return;
         }
         if (left > warning) { // woke up early, wait for the warning time
@@ -219,6 +228,102 @@ public class IdleService extends AccessibilityService {
         play(startSounds, set);
     }
 
+    /**
+     * Shows the popup as configured, for the settings screen, in a window that ignores keys so
+     * the settings keep focus. Plain: frozen mid-countdown. Ending: the final seconds play out
+     * for real, from a moment before them to zero, with the sounds, ticking and the picture
+     * (the settings' stand-in, not the settings) dimming, then again from the start. Called
+     * after each change; starts over only when something it shows changed.
+     */
+    void showPreview(boolean ending, Scene picture) {
+        long alert = Config.finalMs(this), warning = Config.warning(this);
+        String key = ending + " " + Config.theme(this) + " " + Config.size(this) + " " + Config.opacity(this) + " " + Config.position(this)
+                + " " + alert + " " + Config.ticking(this) + " " + Config.dims(this) + " " + Config.sound(this)
+                + " " + warning;
+        if (previewView != null && key.equals(previewKey)) return;
+        boolean first = previewView == null;
+        hidePreview();
+        previewKey = key;
+        Popup p = new Popup(this, Config.SCALES[Config.size(this)], Config.opacity(this), Config.clock(warning));
+        FrameLayout screen = new FrameLayout(this);
+        screen.addView(p.card, Popup.place(this, Config.position(this), 1f));
+        screen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        previewView = screen;
+        wm.addView(screen, overlayParams());
+        if (first) {
+            p.card.setAlpha(0f);
+            p.card.animate().alpha(1f).setDuration(200).start();
+        }
+        if (picture != null) picture.setDim(0);
+        if (!ending) {
+            p.countdown.setText("1:45");
+            p.bar.setProgress(870);
+            return;
+        }
+        // Warning >= every final seconds choice except a minute against a minute countdown.
+        long from = Math.min(warning, alert + PREVIEW_LEAD_MS), start = SystemClock.elapsedRealtime();
+        long fade = Config.fade(this);
+        ObjectAnimator drain = ObjectAnimator.ofInt(p.bar, "progress", (int) (from * 1000 / warning), 0);
+        drain.setDuration(from);
+        drain.setInterpolator(new LinearInterpolator());
+        drain.start();
+        previewDemo = new Runnable() {
+            long shown = -1;
+            boolean urged, dark;
+
+            @Override
+            public void run() {
+                if (previewView != screen) return;
+                long left = from - (SystemClock.elapsedRealtime() - start);
+                if (left <= 0) {
+                    p.countdown.setText("0:00");
+                    previewKey = null; // so the next round rebuilds
+                    handler.postDelayed(() -> {
+                        if (previewView == screen) showPreview(true, picture);
+                    }, PREVIEW_REST_MS);
+                    return;
+                }
+                long second = (left + 999) / 1000;
+                p.countdown.setText(Config.clock(left + 999));
+                boolean chimed = false;
+                if (!urged && left <= alert) {
+                    urged = chimed = true;
+                    p.urge();
+                    play(endSounds, Config.sound(IdleService.this));
+                }
+                if (!chimed && second != shown && urged && Config.ticking(IdleService.this)) tick(second);
+                shown = second;
+                if (!dark && fade > 0 && left <= fade && picture != null) {
+                    dark = true;
+                    ValueAnimator dim = ValueAnimator.ofInt(0, 235);
+                    dim.setDuration(left);
+                    dim.setInterpolator(new LinearInterpolator());
+                    dim.addUpdateListener(a -> picture.setDim((int) a.getAnimatedValue()));
+                    previewDim = dim;
+                    dim.start();
+                }
+                handler.postDelayed(this, left % 1000 == 0 ? 1000 : left % 1000);
+            }
+        };
+        handler.post(previewDemo);
+    }
+
+    void hidePreview() {
+        if (previewDemo != null) handler.removeCallbacks(previewDemo);
+        previewDemo = null;
+        if (previewDim != null) previewDim.cancel();
+        previewDim = null;
+        previewKey = null;
+        if (previewView == null) return;
+        removeNow(previewView);
+        previewView = null;
+    }
+
+    /** Alternates two pitches, tick and tock, by the seconds left. */
+    private void tick(long second) {
+        if (sounds != null) sounds.play(tickSound, 1f, 1f, 0, 0, second % 2 == 0 ? 1f : 0.84f);
+    }
+
     private void play(int[] ids, int set) {
         if (sounds != null && set > 0) sounds.play(ids[set - 1], 1f, 1f, 1, 0, 1f);
     }
@@ -227,47 +332,59 @@ public class IdleService extends AccessibilityService {
     private void testOver() {
         testDeadline = 0;
         if (overlay == null) return;
-        countdown.setText("0:00");
-        title.setText("Test over");
-        hint.setText("Here the TV turns off");
+        popup.countdown.setText("0:00");
+        popup.title.setText("Test over");
+        popup.hint.setText("Here the TV turns off");
         handler.postDelayed(testDone, TEST_OVER_MS); // then fades out like a dismissal
     }
 
     private void show(long left, long warning) {
-        if (overlay == null) {
+        long alert = Config.finalMs(this), fade = Config.fade(this);
+        long second = (left + 999) / 1000;
+        boolean first = overlay == null;
+        if (first) {
             build(warning);
             play(startSounds, Config.sound(this));
-            urgent = left <= URGENT_MS; // too late for the second sound right after the first
-            if (urgent) urge();
+            urgent = left <= alert; // too late for the second sound right after the first
+            if (urgent) popup.urge();
             View shown = overlay;
             String say = "TV turns off in " + Config.spoken(left + 999) + ". Press any button to keep watching.";
             handler.post(() -> { if (overlay == shown) shown.announceForAccessibility(say); });
         }
-        countdown.setText(Config.clock(left + 999));
-        if (!urgent && left <= URGENT_MS) {
+        popup.countdown.setText(Config.clock(left + 999));
+        boolean chimed = first;
+        if (!urgent && left <= alert) {
             urgent = true;
-            urge();
+            popup.urge();
             play(endSounds, Config.sound(this));
+            chimed = true;
         }
-        if (!darkening && left <= FADE_MS) {
+        if (!chimed && second != shownSecond && left <= alert && Config.ticking(this)) tick(second);
+        shownSecond = second;
+        if (!darkening && left <= fade) {
             darkening = true;
-            ObjectAnimator dark = ObjectAnimator.ofInt(scrim, "alpha", 0, 235);
-            dark.setDuration(left);
-            dark.setInterpolator(new LinearInterpolator()); // visibly dimming from the first second
-            dark.start();
+            darkAnim = ObjectAnimator.ofInt(scrim, "alpha", 0, 255);
+            darkAnim.setDuration(left);
+            darkAnim.setInterpolator(new LinearInterpolator()); // visibly dimming from the first second
+            darkAnim.start();
         }
         // Drain the bar smoothly to the deadline; restarted each tick so it never drifts.
         if (drain != null) drain.cancel();
-        drain = ObjectAnimator.ofInt(bar, "progress", (int) (left * 1000 / warning), 0);
+        drain = ObjectAnimator.ofInt(popup.bar, "progress", (int) (left * 1000 / warning), 0);
         drain.setDuration(left);
         drain.setInterpolator(new LinearInterpolator());
         drain.start();
     }
 
-    /** The last seconds: orange time and bar. */
-    private void urge() {
-        countdown.setTextColor(Ui.WARN);
-        bar.setProgressTintList(ColorStateList.valueOf(Ui.WARN));
+    /** Turns the overlay fully black and fades the card out, for the moment the TV goes off. */
+    private void blackOut() {
+        if (overlay == null) build(Config.warning(this));
+        if (drain != null) drain.cancel();
+        if (darkAnim != null) darkAnim.cancel();
+        darkAnim = null;
+        scrim.setAlpha(255);
+        popup.card.animate().cancel();
+        popup.card.animate().alpha(0f).setDuration(150).start();
     }
 
     /** Removes the countdown, fading it out over fadeMs (0: at once). */
@@ -275,6 +392,8 @@ public class IdleService extends AccessibilityService {
         if (overlay == null) return;
         if (drain != null) drain.cancel();
         drain = null;
+        if (darkAnim != null) darkAnim.cancel();
+        darkAnim = null;
         View v = overlay;
         overlay = null;
         if (fadeMs <= 0) {
@@ -293,86 +412,44 @@ public class IdleService extends AccessibilityService {
     }
 
     /**
-     * A compact card in the top-right corner, clear of subtitles and the lower third: the
-     * time left first, what happens and how to stop it beside it, and the card's bottom edge
-     * draining as the time runs out. No outline: on a TV a bright ring means focus. The card
-     * sits in a full-screen window whose background stays clear until the final fade.
+     * The card (see Popup) where the settings put it, clear of subtitles by default, in a
+     * full-screen window whose background stays clear until the final fade.
      */
     private void build(long warning) {
         urgent = false;
         darkening = false;
-        countdown = shadowed(Ui.text(this, "", 48, Color.WHITE, true));
-        countdown.setFontFeatureSettings("tnum");
-        countdown.setIncludeFontPadding(false);
-        countdown.setGravity(Gravity.END);
-        // Wide enough for the longest time this countdown shows, so the card never resizes.
-        String widest = Config.clock(warning).replaceAll("[0-9]", "0");
-        countdown.setMinWidth((int) Math.ceil(countdown.getPaint().measureText(widest)));
-
-        title = shadowed(Ui.text(this, "TV turns off", 20, Color.WHITE, false));
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        hint = shadowed(Ui.text(this, "Press any button to keep watching", 16, Ui.DIM, false));
-        hint.setPadding(0, dp(2), 0, 0);
-        LinearLayout words = new LinearLayout(this);
-        words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(title);
-        words.addView(hint);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(24), dp(16), dp(28), dp(18));
-        row.addView(countdown);
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-2, -2);
-        wp.setMarginStart(dp(20));
-        row.addView(words, wp);
-
-        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(1000);
-        bar.setProgressTintList(ColorStateList.valueOf(Ui.ACCENT));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(60, 255, 255, 255)));
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        // Semi-transparent: the picture stays visible behind it; the text shadows keep it
-        // readable over bright scenes.
-        bg.setColor(Color.argb(205, Color.red(Ui.BG), Color.green(Ui.BG), Color.blue(Ui.BG)));
-        bg.setCornerRadius(dp(16));
-        card.setBackground(bg);
-        card.setClipToOutline(true); // rounds the bar's ends into the card's corners
-        card.addView(row);
-        card.addView(bar, new LinearLayout.LayoutParams(-1, dp(5)));
+        shownSecond = -1;
+        popup = new Popup(this, Config.SCALES[Config.size(this)], Config.opacity(this), Config.clock(warning));
 
         FrameLayout screen = new FrameLayout(this);
         scrim = new ColorDrawable(Color.BLACK);
         scrim.setAlpha(0);
         screen.setBackground(scrim);
-        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        cp.topMargin = dp(40);
-        cp.setMarginEnd(dp(48));
-        screen.addView(card, cp);
+        int position = Config.position(this);
+        screen.addView(popup.card, Popup.place(this, position, 1f));
 
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+        overlay = screen;
+        wm.addView(overlay, overlayParams());
+
+        // Fades in while sliding from the screen edge it is anchored to; the animator scale
+        // setting (Remove animations) turns this off by itself.
+        View card = popup.card;
+        card.setAlpha(0f);
+        if (position == 2) card.setTranslationY(-dp(24));
+        else card.setTranslationX(position == 1 || position == 4 ? -dp(32) : dp(32));
+        card.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(420)
+                .setInterpolator(new DecelerateInterpolator(2.5f)).start();
+    }
+
+    /** A full-screen window over everything that takes no keys or touches. */
+    private static WindowManager.LayoutParams overlayParams() {
+        return new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
-        overlay = screen;
-        wm.addView(overlay, lp);
-
-        // Fades in while sliding from the screen edge it is anchored to; the animator scale
-        // setting (Remove animations) turns this off by itself.
-        card.setAlpha(0f);
-        card.setTranslationX(dp(32));
-        card.animate().alpha(1f).translationX(0f).setDuration(420)
-                .setInterpolator(new DecelerateInterpolator(2.5f)).start();
-    }
-
-    private TextView shadowed(TextView t) {
-        t.setShadowLayer(dp(3), 0, dp(1), Color.argb(170, 0, 0, 0));
-        return t;
     }
 
     private int dp(int v) {

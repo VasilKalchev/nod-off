@@ -2,8 +2,8 @@
 
 Android TV app for the TCL TV: turns the TV off after a chosen idle time (no remote
 button pressed), even while a video plays, with a 2 minute on-screen countdown in the
-top-right corner (a semi-transparent card; in the last 10 seconds the screen fades to black
-before the TV turns off). The button press that cancels the countdown stops there: it does not also
+top-right corner (a small see-through card; by default the screen fades to black over the
+last 10 seconds before the TV turns off). The button press that cancels the countdown stops there: it does not also
 pause or leave the video (volume and power keys still pass through).
 
 How it works:
@@ -15,6 +15,16 @@ How it works:
   has a rising sound for when the countdown appears and a falling one for 10 s left (when
   the countdown also turns orange). All are synthesized by `tools/make_chime.py res/raw` and
   use the media stream, so they follow the TV volume.
+- The main screen shows only turn-off time, countdown length and sound, plus "Test
+  countdown". "More settings" unfolds the rest: appearance (colour theme for this screen
+  and the popup: Night, Graphite, Forest, Plum or Ember; the popup's position, size and
+  background opacity), final seconds (when the second sound plays,
+  the countdown turns orange, and, if switched on, the ticking (tick/tock every second) and
+  the fade to black run), and the
+  Android fallback delay. While an Appearance row has focus, the service shows the real popup,
+  as set, over a stand-in picture (the other rows hide, the popup rows move clear of it).
+  While an Ending row has focus, the final seconds play out the same way, in a loop: from
+  3 s before them to zero, with the orange, second sound, ticking and the picture dimming.
 - The app shows the live idle time and has a "Test countdown" button: a 15 s countdown that
   looks and sounds like the real one, but at zero it holds the dark screen for 2.5 s with
   "Test over" and comes back instead of turning the TV off.
@@ -28,6 +38,11 @@ How it works:
   the checklist without breaking anything:
   `adb shell am start --activity-single-top -n local.tvidle/.MainActivity --es setup_preview fresh` (or `tcl` for
   only the Safety Guard step left); it lasts until you leave the app.
+- At zero the screen is fully black and stays so until the panel is off; this TV takes
+  about 0.7 to 0.9 s to go dark after the sleep request. To watch a real turn-off without
+  waiting, set any turn-off time from adb (only adb can send it, it needs DUMP), then set
+  it back; without the extra it logs the current values under the tag NodOff:
+  `adb shell am broadcast -n local.tvidle/.DebugReceiver --el off_after_ms 10000`
 
 Build: `./build.sh` (needs the Android SDK build-tools and platform 34, no Gradle).
 
