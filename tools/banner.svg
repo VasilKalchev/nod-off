@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180">
-  <!-- Launcher banner (res/drawable-xhdpi/banner.png): tools/make_banner.sh renders it. -->
+  <!-- Launcher banner (app/src/main/res/drawable-xhdpi/banner.png): tools/make_banner.sh renders it. -->
   <rect width="320" height="180" fill="#1D2536"/>
   <g transform="translate(-6,0) scale(1.667)" fill="none" stroke="#8CBEFF" stroke-linecap="round" stroke-linejoin="round">
     <rect x="31" y="41" width="46" height="30" rx="6" stroke-width="4"/>

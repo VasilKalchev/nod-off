@@ -1,4 +1,4 @@
-package local.tvidle;
+package io.github.vasilkalchev.nodoff;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
     private LinearLayout live, settings, setup;
     /**
      * Shows the setup checklist as if setup were incomplete, without changing anything:
-     * adb shell am start --activity-single-top -n local.tvidle/.MainActivity --es setup_preview fresh|tcl
+     * adb shell am start --activity-single-top -n io.github.vasilkalchev.nodoff/.MainActivity --es setup_preview fresh|tcl
      * (fresh: nothing done yet; tcl: only TCL's Safety Guard step left).
      */
     private static final String PREVIEW = "setup_preview";

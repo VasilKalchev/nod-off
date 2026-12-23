@@ -1,4 +1,4 @@
-package local.tvidle;
+package io.github.vasilkalchev.nodoff;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -8,7 +8,7 @@ import android.util.Log;
 /**
  * Sets the turn-off time to any length, below what the settings offer, to watch a real
  * turn-off without waiting. Only adb can send it (the manifest requires the DUMP permission):
- *   adb shell am broadcast -n local.tvidle/.DebugReceiver --el off_after_ms 10000
+ *   adb shell am broadcast -n io.github.vasilkalchev.nodoff/.DebugReceiver --el off_after_ms 10000
  * Without the extra it only logs the current values (tag NodOff).
  */
 public class DebugReceiver extends BroadcastReceiver {

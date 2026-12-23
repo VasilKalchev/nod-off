@@ -1,10 +1,10 @@
-"""Generate the countdown sounds into a folder (normally res/raw), about -12 dBFS peak.
+"""Generate the countdown sounds into a folder (normally app/src/main/res/raw), about -12 dBFS peak.
 
 For each sound set two files: <set>_start.wav when the countdown appears, rising, and
 <set>_end.wav with 10 seconds left, falling. The order of SETS is the order in the app.
 Also tick.wav, a soft wooden tick for the optional per-second ticking, quieter than the sets.
 
-  python3 tools/make_chime.py res/raw
+  python3 tools/make_chime.py app/src/main/res/raw
 """
 import math, os, struct, sys, wave
 

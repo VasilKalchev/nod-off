@@ -1,10 +1,15 @@
 # Build output
-/build/
+build/
+.gradle/
 *.apk
 *.idsig
 
-# Local design-tool state
-/.impeccable/
+# Local machine and IDE files
+/local.properties
+/.idea/
+*.iml
 
-# Local Claude settings
-/.claude/settings.local.json
+# Signing keys
+/keystore.properties
+*.jks
+*.keystore

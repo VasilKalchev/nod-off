@@ -1,4 +1,4 @@
-package local.tvidle;
+package io.github.vasilkalchev.nodoff;
 
 import android.content.ComponentName;
 import android.content.Context;

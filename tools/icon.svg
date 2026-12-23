@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
-  <!-- Source drawing of res/drawable/icon_fg.xml on the icon_bg colour; the launcher shows the
+  <!-- Source drawing of app/src/main/res/drawable/icon_fg.xml on the icon_bg colour; the launcher shows the
        central 72 units, and everything important sits inside the 66 unit safe circle. -->
   <rect width="108" height="108" fill="#1D2536"/>
   <g fill="none" stroke="#8CBEFF" stroke-linecap="round" stroke-linejoin="round">

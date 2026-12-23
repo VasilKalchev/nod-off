@@ -1,4 +1,4 @@
-package local.tvidle;
+package io.github.vasilkalchev.nodoff;
 
 import android.accessibilityservice.AccessibilityService;
 import android.animation.ObjectAnimator;
