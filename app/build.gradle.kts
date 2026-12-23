@@ -22,9 +22,9 @@ android {
     defaultConfig {
         applicationId = "io.github.vasilkalchev.nodoff"
         minSdk = 30
-        targetSdk = 30
-        versionCode = 1
-        versionName = "1.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     signingConfigs {
@@ -43,11 +43,6 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }
-    }
-
-    lint {
-        // Google Play rule. The app is installed with adb on an Android 11 TV, not from Play.
-        disable += "ExpiredTargetSdkVersion"
     }
 
     compileOptions {

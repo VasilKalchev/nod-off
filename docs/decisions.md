@@ -41,7 +41,9 @@ The user interface is one screen and one card, built with standard Android views
 keeps the APK around 0.6 MB and avoids dependency updates. Gradle's built-in Kotlin support is
 turned off, because it packed the Kotlin library into an app that does not use it.
 
-## Target Android 11
+## One APK, Android 11 and newer
 
-The app targets API level 30, the version of the TV it is made for. Google Play requires a newer
-target, so the app is not meant for Play, and lint skips that rule.
+The app runs on API level 30 (Android 11, the TV it is made for) and up, and targets API level
+36 (Android 16). Version 1.0 targeted level 30, and Play Protect blocked its installation on
+Android TV 16 as "built for an older version of Android". The target has to rise from time to
+time to avoid that.

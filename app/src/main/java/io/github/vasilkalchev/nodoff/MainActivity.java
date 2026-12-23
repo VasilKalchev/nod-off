@@ -403,7 +403,7 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         long off = Config.offAfter(this), warn = Config.warning(this), back = Config.backstop(this);
-        offRow.refresh(off > 0 ? "Without a remote button press" : "Only TCL's own 4 hour limit applies");
+        offRow.refresh(off > 0 ? "Without a remote button press" : "Only the TV's own auto-off applies, if it has one");
         warnRow.refresh(off > 0 ? "Appears after " + Config.duration(Math.max(0, off - warn)) + " idle"
                 : "Shown before the TV turns off");
         long last = Config.finalMs(this);
@@ -423,7 +423,7 @@ public class MainActivity extends Activity {
         if (previewing) updatePreview(); // shows the change
         backRow.refresh(off <= 0 ? "Only used when auto-off is on"
                 : back > 0 ? "TV still turns off after " + Config.duration(off + back) + " idle"
-                : "Then only TCL's own 4 hour limit applies");
+                : "Then only the TV's own auto-off applies, if it has one");
         if (missingPerms().isEmpty()) Config.enableService(this);
         refreshSetup();
     }

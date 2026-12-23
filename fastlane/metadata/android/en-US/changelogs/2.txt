@@ -1,0 +1,2 @@
+- Installs on newer Android versions without a Play Protect warning.
+- The settings no longer mention TCL's 4 hour limit on TVs from other makers.

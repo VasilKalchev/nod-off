@@ -6,8 +6,8 @@ even if a video is still playing. Before that it shows a countdown, and any butt
 ![The countdown in the corner of the screen: 0:32, TV turns off, press any button to keep watching](docs/screenshots/countdown.png)
 
 It is made for TCL TVs, whose own auto-off cannot be set below 4 hours and does not run while
-an app keeps the screen on. It has been tested on one TCL TV with Android 11. Other Android TVs
-are untested, and the Safety Guard steps do not apply to them.
+an app keeps the screen on. It has been tested on one TCL TV with Android 11 and on the Android
+TV 16 emulator. Other TVs are untested, and the Safety Guard steps only apply to TCL.
 
 - Turns the TV off after 5 minutes to 8 hours without a button press.
 - Shows a countdown of 15 seconds to 10 minutes first. The button that cancels it does nothing

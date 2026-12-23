@@ -1,6 +1,6 @@
 Nod Off turns an Android TV off when nobody has pressed a remote button for a while, even if a video is still playing. Before that it shows a countdown, and any button cancels it.
 
-It is made for TCL TVs, whose own auto-off cannot be set below 4 hours and does not run while an app keeps the screen on. It has been tested on one TCL TV with Android 11. Other Android TVs are untested.
+It is made for TCL TVs, whose own auto-off cannot be set below 4 hours and does not run while an app keeps the screen on. It has been tested on one TCL TV with Android 11 and on the Android TV 16 emulator. Other TVs are untested.
 
 Features:
 
