@@ -17,6 +17,7 @@ base {
 android {
     namespace = "io.github.vasilkalchev.nodoff"
     compileSdk = 36
+    enableKotlin = false // Java only; otherwise the Kotlin library is packed into the APK
 
     defaultConfig {
         applicationId = "io.github.vasilkalchev.nodoff"

@@ -460,6 +460,11 @@ public class MainActivity extends Activity {
             handler.postDelayed(() -> Config.enableService(this), 1000);
             return;
         }
+        if (preview == null && perms && !enabled) { // the permissions were just granted
+            resumedAt = SystemClock.elapsedRealtime();
+            Config.enableService(this);
+            return;
+        }
         String state = missing + " " + enabled + " " + running + " " + preview;
         if (state.equals(setupState)) return;
         setupState = state;
