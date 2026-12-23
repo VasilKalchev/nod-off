@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.vasilkalchev.nodoff"
         minSdk = 30
         targetSdk = 30
-        versionCode = 13
-        versionName = "13.0"
+        versionCode = 1
+        versionName = "1.0"
     }
 
     signingConfigs {

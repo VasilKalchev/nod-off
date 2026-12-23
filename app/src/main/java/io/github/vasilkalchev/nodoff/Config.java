@@ -30,7 +30,7 @@ final class Config {
 
     static long offAfter(Context c) {
         SharedPreferences p = prefs(c);
-        if (!p.contains(P_OFF)) { // v4 and older kept it only in attentive_timeout, minus 5 min
+        if (!p.contains(P_OFF)) { // first run: take over an existing attentive_timeout
             long v = Settings.Secure.getLong(c.getContentResolver(), KEY, -1);
             return v > DEFAULT_BACKSTOP ? v - DEFAULT_BACKSTOP : -1;
         }
@@ -50,10 +50,9 @@ final class Config {
     static final int[] START_SOUNDS = {R.raw.chime_start, R.raw.marimba_start, R.raw.sleepy_start};
     static final int[] END_SOUNDS = {R.raw.chime_end, R.raw.marimba_end, R.raw.sleepy_end};
 
-    /** The sound set IdleService plays (0 = off); v10 and older stored only on/off. */
+    /** The sound set IdleService plays (0 = off). */
     static int sound(Context c) {
-        SharedPreferences p = prefs(c);
-        int set = p.contains("sound_set") ? p.getInt("sound_set", 1) : p.getBoolean("sound", true) ? 1 : 0;
+        int set = prefs(c).getInt("sound_set", 1);
         return set >= 0 && set < SOUND_LABELS.length ? set : 1;
     }
 
@@ -66,7 +65,7 @@ final class Config {
     static final String[] SIZES = {"Small", "Medium", "Large"};
     /** Colour themes, see Ui.THEMES. */
     static final String[] THEMES = {"Night", "Graphite", "Forest", "Plum", "Ember"};
-    /** Popup scale per size; Large is the v9-v13 popup. */
+    /** Popup scale per size. */
     static final float[] SCALES = {0.7f, 0.85f, 1f};
     static final long[] OPACITIES = {20, 30, 40, 50, 60, 70, 80, 90, 100};
 
