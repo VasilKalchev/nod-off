@@ -6,6 +6,8 @@ top-right corner (a small see-through card; by default the screen fades to black
 last 10 seconds before the TV turns off). The button press that cancels the countdown stops there: it does not also
 pause or leave the video (volume and power keys still pass through).
 
+To install it, follow the [setup guide](#setup-guide).
+
 How it works:
 - Three timers, set in the app: turn-off time, countdown length (default 2 min) and the
   Android backup delay (default 5 min). They live in device-protected prefs; the backup is
@@ -44,6 +46,78 @@ How it works:
   it back; without the extra it logs the current values under the tag NodOff:
   `adb shell am broadcast -n io.github.vasilkalchev.nodoff/.DebugReceiver --el off_after_ms 10000`
 
+## Setup guide
+
+Written for a TCL TV with Android 11. You need the remote and a computer with
+[adb](https://developer.android.com/tools/adb) on the same network. It takes about 10 minutes, once.
+
+### 1. Turn on debugging on the TV
+
+1. In Settings > System > About, press OK on the build entry 7 times. This unlocks
+   Developer options.
+2. In Settings > System > Developer options, turn on USB debugging (on some models also
+   network debugging).
+3. Find the TV's IP address in the network settings.
+
+Menu names differ a little between models.
+
+### 2. Install the app
+
+    adb connect TV_IP:5555
+    adb install nod-off.apk
+
+Accept the debugging prompt on the TV the first time. For an APK you built yourself, use its
+path from [Build](#build). If more than one device is connected, add `-s TV_IP:5555` after
+every `adb`.
+
+### 3. Grant the permissions
+
+Open Nod Off on the TV. It shows a "Finish setup" checklist. Run on the computer:
+
+    adb shell pm grant io.github.vasilkalchev.nodoff android.permission.WRITE_SECURE_SETTINGS
+    adb shell pm grant io.github.vasilkalchev.nodoff android.permission.DUMP
+    adb shell pm grant io.github.vasilkalchev.nodoff android.permission.PACKAGE_USAGE_STATS
+
+| Permission | Why the app needs it |
+| --- | --- |
+| `WRITE_SECURE_SETTINGS` | Turns on its own accessibility service and sets Android's fallback timer |
+| `DUMP`, `PACKAGE_USAGE_STATS` | Ask TCL's memory manager not to kill the app |
+
+Within a few seconds the checklist goes away and the settings appear.
+
+### 4. Let it start by itself (TCL only)
+
+Without this step the app works now but does not come back after a restart of the TV.
+
+1. Open Safety Guard on the TV, then Permission Shield.
+2. Open Auto Launch Permission. Go down to Nod Off, near the end of the list, and press right
+   so that it says **Opened**.
+3. Go back, open Relevance Start Permission and do the same there.
+
+Leave "Auto manager" at the top of both lists alone. Use the TV menus for this:
+`appops set` from adb does not stick. This command opens Permission Shield directly:
+
+    adb shell am start -n com.tcl.guard/.permissionshield.main.activity.PermissionShieldActivity
+
+### 5. Set the times and test
+
+1. Open Nod Off and set "Turn off after" and "Countdown" with left and right.
+2. Choose "Test countdown". It runs for 15 seconds and does not turn the TV off.
+3. Restart the TV, open Nod Off and check that it shows "TV turns off at" with a time.
+
+### Updating and removing
+
+- Update: `adb install -r nod-off.apk`. Settings and permissions stay.
+- If adb reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the new APK is signed with another key.
+  Uninstall the app and repeat steps 2 to 5.
+- Remove: set "Turn off after" to Off first, which also clears Android's fallback timer, then
+  `adb uninstall io.github.vasilkalchev.nodoff`.
+
+### If the checklist comes back
+
+- "Grant permissions" to do: repeat step 3. An uninstall removes the permissions.
+- "Countdown service running" to do: repeat step 4, then open the app again.
+
 ## Build
 
 Open the folder in Android Studio, or use the Gradle wrapper. It needs JDK 17 or newer and the
@@ -53,7 +127,8 @@ Android SDK, found through `ANDROID_HOME` or `sdk.dir` in `local.properties`.
     ./gradlew assembleRelease   # app/build/outputs/apk/release/
     ./gradlew lint
 
-The release APK is unsigned unless a `keystore.properties` file (ignored by git) in the project
+Android accepts an update only if it is signed with the same key as the installed app, so keep
+the release key safe and backed up. The release APK is unsigned unless a `keystore.properties` file (ignored by git) in the project
 root names a key:
 
     storeFile=/path/to/release.jks
@@ -62,29 +137,16 @@ root names a key:
     keyPassword=...
 
 An APK signed with a different key does not install over an existing one: uninstall first, then
-repeat the one-time setup.
+repeat the setup guide.
 
 Icon: a vector adaptive icon (`app/src/main/res/drawable/icon_fg.xml`, drawn from `tools/icon.svg`). The
 launcher banner is rendered from `tools/banner.svg` by `tools/make_banner.sh`.
-
-One-time setup on the TV:
-
-    adb install -r app/build/outputs/apk/debug/nod-off-debug.apk
-    adb shell pm grant io.github.vasilkalchev.nodoff android.permission.WRITE_SECURE_SETTINGS
-    adb shell pm grant io.github.vasilkalchev.nodoff android.permission.DUMP
-    adb shell pm grant io.github.vasilkalchev.nodoff android.permission.PACKAGE_USAGE_STATS
-
-Then in Safety Guard > Permission Shield, set Nod Off to Opened under both
-"Auto Launch Permission" and "Relevance Start Permission" (use the TV UI, `appops set`
-from adb does not stick). Open the app once; it enables its accessibility service.
 
 ## Open items
 
 - TalkBack: the countdown is announced when it appears ("TV turns off in 2 minutes. Press
   any button to keep watching") and every settings row has a spoken description. Not yet
   tested with TalkBack on.
-- Before publishing on GitHub and F-Droid:
-  - Create a release key and point `keystore.properties` at it.
 
 ## License
 
