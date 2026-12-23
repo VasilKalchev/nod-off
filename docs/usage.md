@@ -45,6 +45,8 @@ value instead of Off.
 - While a row under Appearance or Ending is selected, the real countdown is shown over a sample
   picture. Under Ending it plays the final seconds in a loop, with sound.
 
+  ![Ending settings with the live countdown preview](screenshots/live-preview.png)
+
 ## Trying it out
 
 "Test countdown" runs a 15 second countdown that looks and sounds like the real one. At zero it

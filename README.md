@@ -3,7 +3,7 @@
 An Android TV app that turns the TV off when nobody has pressed a remote button for a while,
 even if a video is still playing. Before that it shows a countdown, and any button cancels it.
 
-![The countdown card in the corner, previewed from the settings](docs/screenshots/countdown.png)
+![The countdown in the corner of the screen: 0:32, TV turns off, press any button to keep watching](docs/screenshots/countdown.png)
 
 It is made for TCL TVs, whose own auto-off cannot be set below 4 hours and does not run while
 an app keeps the screen on. It has been tested on one TCL TV with Android 11. Other Android TVs
