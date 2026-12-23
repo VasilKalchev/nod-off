@@ -23,6 +23,7 @@
 │           ├── values/             App name, service description, icon colour
 │           └── xml/                Accessibility service configuration
 ├── docs/                           Documentation and screenshots
+├── fastlane/metadata/android/      Store texts and images, read by F-Droid
 ├── gradle/wrapper/                 Gradle wrapper
 ├── tools/
 │   ├── make_chime.py               Generates the sounds in res/raw
@@ -41,5 +42,7 @@
 - **Look of the countdown:** `Popup`. When it appears and what it does: `IdleService`.
 - **Layouts:** screens are built in code. There are no layout XML files.
 - **Sounds and the banner:** change `tools/` and generate them again. Do not edit the output.
+- **Release notes for stores:** add `changelogs/<versionCode>.txt` under `fastlane/` for every
+  release, at most 500 characters.
 - **Keys and machine paths:** `keystore.properties`, `*.jks` and `local.properties` are ignored
   by git and must stay out of it.

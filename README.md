@@ -105,6 +105,9 @@ Leave "Auto manager" at the top of both lists alone. Use the TV menus for this:
 ### Updating and removing
 
 - Update: `adb install -r nod-off.apk`. Settings and permissions stay.
+- [Obtainium](https://github.com/ImranR98/Obtainium) can check for updates and install them without
+  a computer: add `https://github.com/VasilKalchev/nod-off` as an app. The first setup still needs
+  adb. Not tested on a TV yet.
 - If adb reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the new APK is signed with another key.
   Uninstall the app and repeat steps 2 to 5.
 - Remove: set "Turn off after" to Off first, which also clears Android's fallback timer, then

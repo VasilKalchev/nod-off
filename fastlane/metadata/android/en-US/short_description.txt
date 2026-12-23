@@ -1,0 +1,1 @@
+Turns the TV off when nobody presses the remote, even while a video plays
