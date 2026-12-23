@@ -1,50 +1,23 @@
 # Nod Off
 
-Android TV app for the TCL TV: turns the TV off after a chosen idle time (no remote
-button pressed), even while a video plays, with a 2 minute on-screen countdown in the
-top-right corner (a small see-through card; by default the screen fades to black over the
-last 10 seconds before the TV turns off). The button press that cancels the countdown stops there: it does not also
-pause or leave the video (volume and power keys still pass through).
+An Android TV app that turns the TV off when nobody has pressed a remote button for a while,
+even if a video is still playing. Before that it shows a countdown, and any button cancels it.
 
-To install it, follow the [setup guide](#setup-guide).
+![The countdown card in the corner, previewed from the settings](docs/screenshots/countdown.png)
 
-How it works:
-- Three timers, set in the app: turn-off time, countdown length (default 2 min) and the
-  Android backup delay (default 5 min). They live in device-protected prefs; the backup is
-  written to `Settings.Secure.attentive_timeout` as turn-off + backup, so Android's own
-  inattentive sleep still turns the TV off if the app is not running.
-- Sound row: Off, Chime, Marimba or Sleepy (a preview plays on change). Each set
-  has a rising sound for when the countdown appears and a falling one for 10 s left (when
-  the countdown also turns orange). All are synthesized by `tools/make_chime.py app/src/main/res/raw` and
-  use the media stream, so they follow the TV volume.
-- The main screen shows only turn-off time, countdown length and sound, plus "Test
-  countdown". "More settings" unfolds the rest: appearance (colour theme for this screen
-  and the popup: Night, Graphite, Forest, Plum or Ember; the popup's position, size and
-  background opacity), final seconds (when the second sound plays,
-  the countdown turns orange, and, if switched on, the ticking (tick/tock every second) and
-  the fade to black run), and the
-  Android fallback delay. While an Appearance row has focus, the service shows the real popup,
-  as set, over a stand-in picture (the other rows hide, the popup rows move clear of it).
-  While an Ending row has focus, the final seconds play out the same way, in a loop: from
-  3 s before them to zero, with the orange, second sound, ticking and the picture dimming.
-- The app shows the live idle time and has a "Test countdown" button: a 15 s countdown that
-  looks and sounds like the real one, but at zero it holds the dark screen for 2.5 s with
-  "Test over" and comes back instead of turning the TV off.
-- `IdleService` (accessibility service) watches key events, shows the countdown and puts
-  the TV to sleep with `GLOBAL_ACTION_LOCK_SCREEN`.
-- TCL's TGuard memory manager kills background apps, so the service adds itself to
-  TGuard's kill whitelist on every start (lasts until reboot).
-- Android does not restart an accessibility service it saw die. If the app finds its service
-  enabled but not running, it disables and re-enables it once; if that fails it shows a setup
-  checklist (permissions, service, Safety Guard steps) in place of the settings. To look at
-  the checklist without breaking anything:
-  `adb shell am start --activity-single-top -n io.github.vasilkalchev.nodoff/.MainActivity --es setup_preview fresh` (or `tcl` for
-  only the Safety Guard step left); it lasts until you leave the app.
-- At zero the screen is fully black and stays so until the panel is off; this TV takes
-  about 0.7 to 0.9 s to go dark after the sleep request. To watch a real turn-off without
-  waiting, set any turn-off time from adb (only adb can send it, it needs DUMP), then set
-  it back; without the extra it logs the current values under the tag NodOff:
-  `adb shell am broadcast -n io.github.vasilkalchev.nodoff/.DebugReceiver --el off_after_ms 10000`
+It is made for TCL TVs, whose own auto-off cannot be set below 4 hours and does not run while
+an app keeps the screen on. It has been tested on one TCL TV with Android 11. Other Android TVs
+are untested, and the Safety Guard steps do not apply to them.
+
+- Turns the TV off after 5 minutes to 8 hours without a button press.
+- Shows a countdown of 15 seconds to 10 minutes first. The button that cancels it does nothing
+  else, so the video does not pause (volume and power keys still work).
+- Optional sounds, ticking and a fade to black at the end.
+- Countdown position, size, opacity and colour theme, with a live preview.
+- Falls back to Android's own timer if the app is not running.
+- No internet permission, no ads, no tracking.
+
+Setup needs a computer with adb, once. See the [setup guide](#setup-guide).
 
 ## Setup guide
 
@@ -66,13 +39,18 @@ Menu names differ a little between models.
     adb connect TV_IP:5555
     adb install nod-off.apk
 
-Accept the debugging prompt on the TV the first time. For an APK you built yourself, use its
-path from [Build](#build). If more than one device is connected, add `-s TV_IP:5555` after
+Get `nod-off.apk` from the [releases page](https://github.com/VasilKalchev/nod-off/releases), or
+[build it](#build) and use the path of the built APK. Accept the debugging prompt on the TV the
+first time. If more than one device is connected, add `-s TV_IP:5555` after
 every `adb`.
 
 ### 3. Grant the permissions
 
-Open Nod Off on the TV. It shows a "Finish setup" checklist. Run on the computer:
+Open Nod Off on the TV. It shows a "Finish setup" checklist:
+
+![Setup checklist with the three adb commands](docs/screenshots/setup-checklist.png)
+
+Run on the computer:
 
     adb shell pm grant io.github.vasilkalchev.nodoff android.permission.WRITE_SECURE_SETTINGS
     adb shell pm grant io.github.vasilkalchev.nodoff android.permission.DUMP
@@ -90,9 +68,15 @@ Within a few seconds the checklist goes away and the settings appear.
 Without this step the app works now but does not come back after a restart of the TV.
 
 1. Open Safety Guard on the TV, then Permission Shield.
+
+   ![Permission Shield with Auto Launch Permission and Relevance Start Permission](docs/screenshots/permission-shield.png)
+
 2. Open Auto Launch Permission. Go down to Nod Off, near the end of the list, and press right
    so that it says **Opened**.
-3. Go back, open Relevance Start Permission and do the same there.
+3. Go back, open Relevance Start Permission and do the same there. Both lists should show
+   Nod Off like this (other apps are blurred here):
+
+   ![Nod Off set to Opened in the Relevance Start Permission list](docs/screenshots/relevance-start.png)
 
 Leave "Auto manager" at the top of both lists alone. Use the TV menus for this:
 `appops set` from adb does not stick. This command opens Permission Shield directly:
@@ -102,6 +86,9 @@ Leave "Auto manager" at the top of both lists alone. Use the TV menus for this:
 ### 5. Set the times and test
 
 1. Open Nod Off and set "Turn off after" and "Countdown" with left and right.
+
+   ![Settings screen](docs/screenshots/settings.png)
+
 2. Choose "Test countdown". It runs for 15 seconds and does not turn the TV off.
 3. Restart the TV, open Nod Off and check that it shows "TV turns off at" with a time.
 
@@ -118,6 +105,22 @@ Leave "Auto manager" at the top of both lists alone. Use the TV menus for this:
 - "Grant permissions" to do: repeat step 3. An uninstall removes the permissions.
 - "Countdown service running" to do: repeat step 4, then open the app again.
 
+## How it works
+
+- `IdleService`, an accessibility service, sees remote key presses, shows the countdown and
+  puts the TV to sleep with `GLOBAL_ACTION_LOCK_SCREEN`. It does not read the screen content.
+- The fallback is Android's hidden `Settings.Secure.attentive_timeout`, set to the turn-off
+  time plus 5 minutes by default.
+- TCL's memory manager (TGuard) kills background apps, so the service adds itself to TGuard's
+  kill whitelist on every start. The whitelist lasts until reboot. It also adds the other
+  apps that have an accessibility service turned on.
+- Android does not restart an accessibility service it saw die. If the app finds its service
+  enabled but not running, it turns it off and on once. If that fails, it shows the setup
+  checklist.
+- At zero the screen turns black and stays black until the panel is off, so the picture does
+  not flash back.
+- Settings are in device-protected storage, so the service can read them right after boot.
+
 ## Build
 
 Open the folder in Android Studio, or use the Gradle wrapper. It needs JDK 17 or newer and the
@@ -128,8 +131,8 @@ Android SDK, found through `ANDROID_HOME` or `sdk.dir` in `local.properties`.
     ./gradlew lint
 
 Android accepts an update only if it is signed with the same key as the installed app, so keep
-the release key safe and backed up. The release APK is unsigned unless a `keystore.properties` file (ignored by git) in the project
-root names a key:
+the release key safe and backed up. The release APK is unsigned unless a `keystore.properties`
+file (ignored by git) in the project root names a key:
 
     storeFile=/path/to/release.jks
     storePassword=...
@@ -139,14 +142,31 @@ root names a key:
 An APK signed with a different key does not install over an existing one: uninstall first, then
 repeat the setup guide.
 
-Icon: a vector adaptive icon (`app/src/main/res/drawable/icon_fg.xml`, drawn from `tools/icon.svg`). The
-launcher banner is rendered from `tools/banner.svg` by `tools/make_banner.sh`.
+## Development
 
-## Open items
+The app is plain Java with no libraries. The settings screen can be tested over adb, but key
+presses sent with `adb shell input` do not reach the service: cancelling the countdown needs a
+real remote.
 
-- TalkBack: the countdown is announced when it appears ("TV turns off in 2 minutes. Press
-  any button to keep watching") and every settings row has a spoken description. Not yet
-  tested with TalkBack on.
+Show the setup checklist without breaking the setup (`fresh`, or `tcl` for only the Safety
+Guard step left). It lasts until you leave the app:
+
+    adb shell am start --activity-single-top -n io.github.vasilkalchev.nodoff/.MainActivity --es setup_preview fresh
+
+Watch a real turn-off without waiting. Set the time back afterwards; without the extra, the
+command logs the current values under the tag `NodOff`:
+
+    adb shell am broadcast -n io.github.vasilkalchev.nodoff/.DebugReceiver --el off_after_ms 10000
+
+Generated files:
+
+- Sounds: `python3 tools/make_chime.py app/src/main/res/raw`
+- Launcher banner: `tools/make_banner.sh` renders `tools/banner.svg` (needs ImageMagick and
+  the Inter font)
+- Icon: `app/src/main/res/drawable/icon_fg.xml`, drawn by hand from `tools/icon.svg`
+
+Not tested yet: TalkBack. The countdown is announced and every settings row has a spoken
+description.
 
 ## License
 
